@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acceso Administrativo – Junta de Saneamiento San Ramón</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-blue-100 flex items-center justify-center min-h-screen">
+
+  <div class="bg-white p-8 rounded-2xl shadow-lg w-full max-w-md">
+    <div class="text-center mb-6">
+      <!-- Espacio reservado para logo -->
+      <img src="logo.png" alt="Logo Junta" class="w-20 h-20 mx-auto mb-3">
+      <h1 class="text-2xl font-bold text-blue-700">Acceso Administrativo</h1>
+      <p class="text-gray-600 mt-2">Ingrese su correo y contraseña</p>
+    </div>
+
+    <div class="space-y-4">
+      <input type="email" id="email" placeholder="Correo electrónico"
+        class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <input type="password" id="password" placeholder="Contraseña"
+        class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+      <button id="login-btn"
+        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition duration-200">
+        Iniciar sesión
+      </button>
+
+      <p id="error-message" class="text-center text-red-600 text-sm mt-2 hidden"></p>
+    </div>
+  </div>
+
+  <script>
+    // Configuración Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyCoGlc5W9TPGVOyTuO2LDibWlPJAi1WWZI",
+      authDomain: "junta-san-ramon---admin.firebaseapp.com",
+      projectId: "junta-san-ramon---admin",
+      storageBucket: "junta-san-ramon---admin.firebasestorage.app",
+      messagingSenderId: "704528315476",
+      appId: "1:704528315476:web:f2db4f135f9452d687e9c1",
+      measurementId: "G-VYYM3X33JP"
+    };
+
+    const app = firebase.initializeApp(firebaseConfig);
+    const auth = firebase.getAuth();
+
+    // Si ya está logueado, va directo al panel
+    firebase.onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.location.href = "adminJunta2026.html";
+      }
+    });
+
+    // Botón de login
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const errorMsg = document.getElementById("error-message");
+
+      errorMsg.classList.add("hidden");
+
+      if (!email || !password) {
+        errorMsg.textContent = "Por favor ingrese ambos campos.";
+        errorMsg.classList.remove("hidden");
+        return;
+      }
+
+      try {
+        const authInstance = firebase.getAuth(app);
+        await firebase.signInWithEmailAndPassword(authInstance, email, password);
+        window.location.href = "adminJunta2026.html";
+      } catch (error) {
+        errorMsg.textContent = "Credenciales incorrectas o usuario no autorizado.";
+        errorMsg.classList.remove("hidden");
+      }
+    });
+  </script>
+
+</body>
+</html>

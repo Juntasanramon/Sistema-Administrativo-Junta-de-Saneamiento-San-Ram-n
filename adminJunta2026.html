@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Administrativo – Junta de Saneamiento San Ramón</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, collection, doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+// 🔧 Config Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyCoGlc5W9TPGVOyTuO2LDibWlPJAi1WWZI",
+  authDomain: "junta-san-ramon---admin.firebaseapp.com",
+  projectId: "junta-san-ramon---admin",
+  storageBucket: "junta-san-ramon---admin.firebasestorage.app",
+  messagingSenderId: "704528315476",
+  appId: "1:704528315476:web:f2db4f135f9452d687e9c1",
+  measurementId: "G-VYYM3X33JP"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+const usuariosRef = collection(db,"Usuarios");
+const mesesNombres = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","setiembre","octubre","noviembre","diciembre"];
+const mesesDisplay = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Setiembre","Octubre","Noviembre","Diciembre"];
+
+let usuariosGlobal = [];
+
+// --- Verificar sesión ---
+onAuthStateChanged(auth, (user) => {
+  if(!user){
+    window.location.href = "login.html";
+  }
+});
+
+// --- Cerrar sesión ---
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("logout-btn").addEventListener("click", async () => {
+    await signOut(auth);
+    window.location.href = "login.html";
+  });
+});
+
+// --- Renderizar tarjetas ---
+const renderUsuarios = (usuarios) => {
+  usuariosGlobal = usuarios;
+  const container = document.getElementById("usuarios-container");
+  container.innerHTML = "";
+
+  usuarios.forEach(user => {
+    const userCard = document.createElement("div");
+    userCard.className = "bg-blue-50 border border-blue-300 rounded-xl p-4 shadow-md m-2 w-full md:w-1/3 flex flex-col justify-between";
+
+    let pagadosMeses = 0;
+    mesesNombres.forEach(m => { if(user[m]) pagadosMeses++; });
+
+    const mesesHtml = mesesNombres.map((mes, i) => {
+      const pagado = user[mes] !== null && user[mes] !== undefined;
+      const color = pagado ? "bg-green-500" : "bg-red-400";
+      const valorPago = user[`${mes}_pago`] || "";
+      return `
+      <div class="flex items-center gap-2 mb-1">
+        <input type="checkbox" data-user-id="${user.id}" data-mes="${mes}" class="mes-toggle" ${pagado?"checked":""}>
+        <span class="px-2 py-1 rounded ${color} text-white text-sm w-24">${mesesDisplay[i]}</span>
+        <input type="number" data-user-id="${user.id}" data-mes="${mes}" class="pago-mes-input border border-blue-400 rounded px-2 py-1 w-24" placeholder="Gs" value="${valorPago}" ${pagado ? "disabled" : ""}>
+        <button data-user-id="${user.id}" data-mes="${mes}" class="guardar-pago-btn bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700 text-sm">💾</button>
+      </div>`;
+    }).join("");
+
+    const tarifa = user.tarifa || 0;
+    const deudaTotal = tarifa*12;
+    const pagadoGs = tarifa*pagadosMeses;
+    const deudaPendiente = deudaTotal - pagadoGs;
+
+    userCard.innerHTML = `
+      <div>
+        <p class="text-blue-800 font-semibold">ID: ${user.id}</p>
+        <p class="text-blue-800 font-semibold">Nombre y Apellido: ${user.nombre_completo || ""}</p>
+        <p class="text-blue-800 font-semibold">Cédula: ${user.cedula || ""}</p>
+        <p class="text-blue-800 font-semibold">Año: ${user.año || ""}</p>
+        <div class="mt-2" id="meses-${user.id}">${mesesHtml}</div>
+      </div>
+
+      <div class="mt-4 border-t border-blue-300 pt-2">
+        <p class="text-blue-800 font-semibold">Deuda Total: ${deudaTotal} Gs</p>
+        <p class="text-blue-800 font-semibold">Pagado: ${pagadoGs} Gs</p>
+        <p class="text-blue-800 font-semibold">Deuda Pendiente: ${deudaPendiente} Gs</p>
+      </div>
+    `;
+
+    container.appendChild(userCard);
+  });
+
+  activarEventosPago();
+};
+
+// --- Eventos de pagos ---
+function activarEventosPago(){
+  document.querySelectorAll(".mes-toggle").forEach(chk => {
+    chk.addEventListener("change", (e) => {
+      const userId = e.target.dataset.userId;
+      const mes = e.target.dataset.mes;
+      const inputPago = document.querySelector(`.pago-mes-input[data-user-id='${userId}'][data-mes='${mes}']`);
+      inputPago.disabled = !e.target.checked;
+      if(!e.target.checked) inputPago.value = "";
+    });
+  });
+
+  document.querySelectorAll(".guardar-pago-btn").forEach(btn => {
+    btn.addEventListener("click", async (e) => {
+      const userId = e.target.dataset.userId;
+      const mes = e.target.dataset.mes;
+      const input = document.querySelector(`.pago-mes-input[data-user-id='${userId}'][data-mes='${mes}']`);
+      const monto = parseFloat(input.value);
+      if(isNaN(monto) || monto <=0){
+        alert("Ingrese un monto válido");
+        return;
+      }
+
+      const userRef = doc(db,"Usuarios",userId);
+      const user = usuariosGlobal.find(u=>u.id==userId);
+      const tarifa = user.tarifa || 0;
+
+      if(monto>=tarifa){
+        await updateDoc(userRef,{ [mes]: true, [`${mes}_pago`]: monto });
+        input.disabled = true;
+      } else {
+        await updateDoc(userRef,{ [`${mes}_pago`]: monto });
+      }
+
+      actualizarResumen(userId);
+    });
+  });
+}
+
+// --- Actualizar resumen ---
+function actualizarResumen(userId){
+  const card = document.querySelector(`.mes-toggle[data-user-id='${userId}']`).closest("div.bg-blue-50");
+  const mesesInputs = card.querySelectorAll(".mes-toggle");
+  let pagados = 0;
+  mesesInputs.forEach(i=>{ if(i.checked) pagados++; });
+  const user = usuariosGlobal.find(u=>u.id==userId);
+  const tarifa = user.tarifa || 0;
+  const deudaTotal = tarifa*12;
+  const pagadoGs = tarifa*pagados;
+  const deudaPendiente = deudaTotal - pagadoGs;
+  const resumen = card.querySelectorAll("div.mt-4.border-t.pt-2 p");
+  resumen[0].innerText = `Deuda Total: ${deudaTotal} Gs`;
+  resumen[1].innerText = `Pagado: ${pagadoGs} Gs`;
+  resumen[2].innerText = `Deuda Pendiente: ${deudaPendiente} Gs`;
+}
+
+// --- Cargar usuarios ---
+const cargarUsuarios = () => {
+  onSnapshot(usuariosRef, snapshot=>{
+    const usuarios=[];
+    snapshot.forEach(doc=>usuarios.push({id: doc.id, ...doc.data()}));
+    filtrarUsuarios(usuarios);
+    document.getElementById("contador").innerText=usuarios.length;
+  });
+};
+
+// --- Filtrar y buscar ---
+const filtrarUsuarios = (usuarios=usuariosGlobal)=>{
+  const texto = document.getElementById("busqueda").value.toLowerCase();
+  const filtroPago = document.getElementById("filtro-pago").value;
+  const filtrados = usuarios.filter(user=>{
+    const nombre=(user.nombre_completo||"").toLowerCase();
+    const cedula=(user.cedula||"").toLowerCase();
+    const coincideBusqueda = nombre.includes(texto) || cedula.includes(texto);
+    const mesesPagados = mesesNombres.map(m=>user[m]?1:0).reduce((a,b)=>a+b,0);
+    let coincidePago = true;
+    if(filtroPago==="al-dia") coincidePago = mesesPagados===12;
+    else if(filtroPago==="deuda") coincidePago = mesesPagados<12;
+    return coincideBusqueda && coincidePago;
+  });
+  renderUsuarios(filtrados);
+  document.getElementById("contador").innerText = filtrados.length;
+};
+
+// --- Eventos globales ---
+window.addEventListener("DOMContentLoaded",()=>{
+  document.getElementById("busqueda").addEventListener("input",()=>filtrarUsuarios());
+  document.getElementById("filtro-pago").addEventListener("change",()=>filtrarUsuarios());
+  cargarUsuarios();
+});
+</script>
+</head>
+
+<body class="bg-blue-100 min-h-screen p-4">
+<header class="mb-6 flex justify-between items-center">
+  <h1 class="text-3xl font-bold text-blue-900">💧 Sistema Administrativo - Junta de Saneamiento San Ramón</h1>
+  <button id="logout-btn" class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700">Cerrar sesión</button>
+</header>
+
+<div class="flex flex-col md:flex-row gap-2 md:items-center mb-4">
+  <input type="text" id="busqueda" placeholder="Buscar por nombre completo o cédula" class="p-2 rounded-md border border-blue-400 w-full md:w-1/3">
+  <select id="filtro-pago" class="p-2 rounded-md border border-blue-400">
+    <option value="todos">Todos los usuarios</option>
+    <option value="al-dia">Usuarios al día</option>
+    <option value="deuda">Usuarios con deuda</option>
+  </select>
+  <span class="text-blue-800 font-semibold ml-2">Total usuarios: <span id="contador">0</span></span>
+</div>
+
+<main class="flex flex-wrap" id="usuarios-container"></main>
+</body>
+</html>
